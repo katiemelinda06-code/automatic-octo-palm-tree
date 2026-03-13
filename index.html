@@ -1,0 +1,188 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrowdFund</title>
+
+<link href="https://fonts.googleapis.com/css2?family=Roboto:wght@400;700&display=swap" rel="stylesheet">
+<script src="https://js.paystack.co/v1/inline.js"></script>
+
+<style>
+body {
+    margin: 0;
+    font-family: 'Roboto', sans-serif;
+    background: #f4f6fb;
+}
+header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 15px 20px;
+    background: #0066ff;
+    color: white;
+    position: sticky;
+    top: 0;
+    z-index: 100;
+}
+header button {
+    background: white;
+    color: #0066ff;
+    padding: 8px 15px;
+    border: none;
+    border-radius: 6px;
+    cursor: pointer;
+    font-weight: bold;
+}
+.hero {
+    text-align: center;
+    padding: 50px 20px;
+    background: white;
+}
+.hero h2 { margin-bottom: 10px; font-size: 28px; }
+.hero p { font-size: 16px; color: #555; }
+#campaigns {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+    gap: 20px;
+    padding: 20px;
+}
+.card {
+    background: white;
+    border-radius: 12px;
+    box-shadow: 0 5px 15px rgba(0,0,0,0.1);
+    overflow: hidden;
+    transition: transform 0.2s;
+}
+.card:hover { transform: translateY(-5px); }
+.card img { width: 100%; height: 180px; object-fit: cover; }
+.card-content { padding: 15px; }
+.card-content h3 { margin: 0 0 8px 0; font-size: 20px; }
+.card-content p { margin: 0 0 10px 0; color: #555; font-size: 14px; }
+.progress { height: 12px; background: #ddd; border-radius: 20px; margin: 10px 0; overflow: hidden; }
+.progress-bar { height: 100%; background: #00c853; width: 0%; transition: width 0.5s ease; }
+.card button { background: #0066ff; color: white; border: none; padding: 10px 15px; border-radius: 6px; cursor: pointer; width: 100%; font-weight: bold; margin-top: 10px; }
+.form { display: none; background: white; padding: 20px; margin: 20px; border-radius: 12px; }
+input, textarea { width: 100%; margin: 8px 0; padding: 10px; border-radius: 6px; border: 1px solid #ccc; font-size: 14px; }
+input[type="file"] { padding: 5px; }
+</style>
+</head>
+<body>
+
+<header>
+    <h2>CrowdFund</h2>
+    <button onclick="showForm()">Start Campaign</button>
+</header>
+
+<section class="hero">
+    <h2>Support Causes That Matter</h2>
+    <p>Create or support campaigns easily.</p>
+</section>
+
+<div id="campaigns"></div>
+
+<div class="form" id="campaignForm">
+    <h3>Create Campaign</h3>
+    <input id="title" placeholder="Campaign Title">
+    <input id="goal" placeholder="Goal Amount in $">
+    <textarea id="description" placeholder="Description"></textarea>
+    <input id="image" type="file" accept="image/*">
+    <button onclick="createCampaign()">Create Campaign</button>
+</div>
+
+<script>
+const API = "https://YOUR_BACKEND_URL"; // <-- Replace with your deployed backend URL
+
+let campaigns = [];
+
+function showForm() {
+    document.getElementById("campaignForm").style.display = "block";
+}
+
+function createCampaign() {
+    let title = document.getElementById("title").value;
+    let goal = Number(document.getElementById("goal").value);
+    let description = document.getElementById("description").value;
+    let imageInput = document.getElementById("image");
+
+    if(!title || !goal || !description) return alert("Please fill all fields");
+
+    let imageURL = imageInput.files[0] ? URL.createObjectURL(imageInput.files[0]) : "https://via.placeholder.com/400x180";
+
+    fetch(`${API}/campaign`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ title, goal, description })
+    })
+    .then(res => res.json())
+    .then(campaign => {
+        campaign.image = imageURL;
+        campaigns.push(campaign);
+        renderCampaigns();
+        document.getElementById("campaignForm").style.display = "none";
+        document.getElementById("title").value = "";
+        document.getElementById("goal").value = "";
+        document.getElementById("description").value = "";
+        document.getElementById("image").value = "";
+    });
+}
+
+function donate(campaignId) {
+    let amount = Number(prompt("Enter donation amount in $"));
+    let email = prompt("Enter your email");
+
+    if(!amount || !email) return alert("Please enter valid email and amount");
+
+    fetch(`${API}/pay`, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ email, amount, campaignId })
+    })
+    .then(res => res.json())
+    .then(data => {
+        if(data.authorization_url) {
+            // Open Paystack payment
+            window.location.href = data.authorization_url;
+        } else {
+            alert("Payment failed to initialize");
+        }
+    });
+}
+
+function loadCampaigns() {
+    fetch(`${API}/campaigns`)
+        .then(res => res.json())
+        .then(data => {
+            campaigns = data;
+            renderCampaigns();
+        });
+}
+
+function renderCampaigns() {
+    const container = document.getElementById("campaigns");
+    container.innerHTML = "";
+    campaigns.forEach(c => {
+        let percent = Math.min((c.raised / c.goal) * 100, 100);
+        container.innerHTML += `
+        <div class="card">
+            <img src="${c.image}" alt="${c.title}">
+            <div class="card-content">
+                <h3>${c.title}</h3>
+                <p>${c.description}</p>
+                <p><b>$${c.raised}</b> raised of $${c.goal}</p>
+                <div class="progress">
+                    <div class="progress-bar" style="width:${percent}%"></div>
+                </div>
+                <button onclick="donate(${c.id})">Donate</button>
+            </div>
+        </div>
+        `;
+    });
+}
+
+// Initial load
+loadCampaigns();
+</script>
+
+</body>
+</html>
